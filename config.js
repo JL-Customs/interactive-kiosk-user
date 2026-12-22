@@ -7,4 +7,8 @@
 // ─────────────────────────────────────────────────────────────
 window.JLConfig = {
   serverUrl: 'https://interactive-monitor-thing.onrender.com',
+
+  // false = the old Jitsi call page. true = the built-in call screen (call.html),
+  // which needs DAILY_API_KEY set on the server.
+  builtInCalls: false,
 };

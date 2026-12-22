@@ -588,6 +588,7 @@
       }).catch(() => {});
     }
     const company = new URLSearchParams(window.location.search).get('company') || 'Company_1';
+    sessionStorage.setItem('kiosk_brand', company);
 
     const fmt = (n) => '$' + n.toLocaleString('en-US');
 
@@ -1184,6 +1185,7 @@
       inactivityTimer = setTimeout(() => {
         sessionStorage.removeItem('kiosk_name');
         sessionStorage.removeItem('kiosk_phone');
+        sessionStorage.removeItem('kiosk_brand');
         window.location.href = 'index.html';
       }, TIMEOUT_MS);
     }

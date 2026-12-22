@@ -486,7 +486,7 @@
       contactLeadReady = fetch(`${serverUrl}/api/leads`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name, phone, source: 'contact' }),
+        body: JSON.stringify({ name, phone, source: 'contact', company: sessionStorage.getItem('kiosk_brand') || '' }),
       })
         .then(r => r.json())
         .then(data => (data.lead ? data.lead.id : null))
@@ -577,7 +577,17 @@
       if (e.target === e.currentTarget) closeContactModal();
     });
 
+    let startingCall = false;
     async function startVideoCall() {
+      if (startingCall) return; // ignore double taps
+      startingCall = true;
+      if (window.JLConfig.builtInCalls) {
+        // Link the call to this customer's lead, but never hold the call up for it.
+        const leadId = await Promise.race([contactLeadReady, new Promise((r) => setTimeout(r, 2000, null))]);
+        sessionStorage.setItem('kiosk_lead', leadId || '');
+        window.location.href = 'call.html';
+        return;
+      }
       try {
         const res = await fetch(`${serverUrl}/api/notify-boss`, { method: 'POST' });
         window.appLog?.write(`notify-boss: ${res.status}`);
@@ -595,6 +605,7 @@
     function goBack() {
       sessionStorage.removeItem('kiosk_name');
       sessionStorage.removeItem('kiosk_phone');
+      sessionStorage.removeItem('kiosk_brand');
       window.location.href = 'index.html';
     }
 
