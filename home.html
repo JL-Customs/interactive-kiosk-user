@@ -433,7 +433,20 @@
 
   <script>
     const serverUrl = window.JLConfig.serverUrl;
-    let currentContactLeadId = null;
+    // Resolves to the current lead's id (or null). Kept as a promise so the email
+    // still gets attached if the server is slow to answer the first request.
+    let contactLeadReady = Promise.resolve(null);
+
+    function saveToContactLead(details) {
+      contactLeadReady.then((id) => {
+        if (!id) return;
+        return fetch(`${serverUrl}/api/leads/${id}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(details),
+        });
+      }).catch(() => {});
+    }
 
     function openContactModal() {
       resetTimer();
@@ -448,7 +461,7 @@
 
     function closeContactModal() {
       document.getElementById('contact-overlay').classList.remove('open');
-      currentContactLeadId = null;
+      contactLeadReady = Promise.resolve(null);
       resetTimer();
     }
 
@@ -470,14 +483,14 @@
       errorEl.textContent = '';
       sessionStorage.setItem('kiosk_name', name);
       sessionStorage.setItem('kiosk_phone', phone);
-      fetch(`${serverUrl}/api/leads`, {
+      contactLeadReady = fetch(`${serverUrl}/api/leads`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ name, phone, source: 'contact' }),
       })
         .then(r => r.json())
-        .then(data => { if (data.lead) currentContactLeadId = data.lead.id; })
-        .catch(() => {});
+        .then(data => (data.lead ? data.lead.id : null))
+        .catch(() => null);
       showContactStep('info');
     }
 
@@ -523,6 +536,9 @@
       btn.textContent = 'Sending…';
       errorEl.textContent = '';
 
+      // Save before sending, so the lead keeps the email even if the send fails.
+      saveToContactLead({ email });
+
       const controller = new AbortController();
       const timeout = setTimeout(() => controller.abort(), 30000);
 
@@ -541,13 +557,6 @@
         clearTimeout(timeout);
 
         if (res.ok) {
-          if (currentContactLeadId) {
-            fetch(`${serverUrl}/api/leads/${currentContactLeadId}`, {
-              method: 'PATCH',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ email }),
-            }).catch(() => {});
-          }
           document.getElementById('contact-confirm-msg').textContent =
             `Our contact information has been sent to ${email}.`;
           showContactStep('confirm');

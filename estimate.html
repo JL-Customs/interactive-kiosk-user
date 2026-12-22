@@ -573,7 +573,20 @@
 
   <script>
     const serverUrl = window.JLConfig.serverUrl;
-    let currentEstimateLeadId = null;
+    // Resolves to the current lead's id (or null). Kept as a promise so details
+    // still get attached if the server is slow to answer the first request.
+    let estimateLeadReady = Promise.resolve(null);
+
+    function saveToEstimateLead(details) {
+      estimateLeadReady.then((id) => {
+        if (!id) return;
+        return fetch(`${serverUrl}/api/leads/${id}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(details),
+        });
+      }).catch(() => {});
+    }
     const company = new URLSearchParams(window.location.search).get('company') || 'Company_1';
 
     const fmt = (n) => '$' + n.toLocaleString('en-US');
@@ -987,7 +1000,7 @@
 
     function closeModal() {
       document.getElementById('modal-overlay').classList.remove('open');
-      currentEstimateLeadId = null;
+      estimateLeadReady = Promise.resolve(null);
     }
 
     document.getElementById('checkout-btn').addEventListener('click', openModal);
@@ -1003,14 +1016,21 @@
       errorEl.textContent = '';
       sessionStorage.setItem('kiosk_name', name);
       sessionStorage.setItem('kiosk_phone', phone);
-      fetch(`${serverUrl}/api/leads`, {
+      estimateLeadReady = fetch(`${serverUrl}/api/leads`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name, phone, source: 'estimate' }),
+        body: JSON.stringify({ name, phone, source: 'estimate', company }),
       })
         .then(r => r.json())
-        .then(data => { if (data.lead) currentEstimateLeadId = data.lead.id; })
-        .catch(() => {});
+        .then(data => (data.lead ? data.lead.id : null))
+        .catch(() => null);
+      // Save the selections now, so they are kept even if nothing is emailed.
+      const leadItems = getChecked().map((cb) => ({
+        label: cb.dataset.label || '',
+        price: Number(cb.dataset.price),
+        partNumber: cb.dataset.partNumber || '',
+      }));
+      saveToEstimateLead({ items: leadItems, total: leadItems.reduce((sum, i) => sum + i.price, 0) });
       showStep('review');
     });
     document.getElementById('modal-overlay').addEventListener('click', (e) => {
@@ -1104,6 +1124,9 @@
       }));
       const total = items.reduce((sum, i) => sum + i.price, 0);
 
+      // Save before sending, so the lead keeps the email even if the send fails.
+      saveToEstimateLead({ email, items, total });
+
       const controller = new AbortController();
       const timeout = setTimeout(() => controller.abort(), 30000);
 
@@ -1124,13 +1147,6 @@
         clearTimeout(timeout);
 
         if (res.ok) {
-          if (currentEstimateLeadId) {
-            fetch(`${serverUrl}/api/leads/${currentEstimateLeadId}`, {
-              method: 'PATCH',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ email, items, total }),
-            }).catch(() => {});
-          }
           document.getElementById('confirm-msg').textContent =
             `Your estimate has been sent to ${email}. Thank you!`;
           showStep('confirm');
